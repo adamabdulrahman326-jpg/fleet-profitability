@@ -31,10 +31,17 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // The API reports the demo flag on the company; expose it on the session user
+  // so the shell can label sample-data workspaces everywhere.
+  const normaliseUser = useCallback((raw) => {
+    if (!raw) return null;
+    return { ...raw, isDemo: !!(raw.company?.is_demo ?? raw.is_demo) };
+  }, []);
+
   const loadUser = useCallback(async () => {
     try {
       const data = await api.get('/auth/me');
-      setUser(data.user);
+      setUser(normaliseUser(data.user));
       return data.user;
     } catch {
       setUser(null);
@@ -42,7 +49,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [normaliseUser]);
 
   useEffect(() => {
     loadUser();
@@ -56,17 +63,17 @@ export default function App() {
       refresh: loadUser,
       login: async (email, password) => {
         const data = await api.post('/auth/login', { email, password });
-        setUser(data.user);
+        setUser(normaliseUser(data.user));
         return data.user;
       },
       register: async (payload) => {
         const data = await api.post('/auth/register', payload);
-        setUser(data.user);
+        setUser(normaliseUser(data.user));
         return data.user;
       },
       startDemo: async () => {
         const data = await api.post('/auth/demo', {});
-        setUser(data.user);
+        setUser(normaliseUser(data.user));
         return data.user;
       },
       logout: async () => {
@@ -77,7 +84,7 @@ export default function App() {
         }
       },
     }),
-    [user, loading, loadUser]
+    [user, loading, loadUser, normaliseUser]
   );
 
   if (loading) {

@@ -110,11 +110,11 @@ export default function Layout() {
               {user?.companyName}
             </div>
             <div className="topbar-sub">
-              {user?.isDemo ? 'Demonstration workspace · sample data' : 'Live workspace'} · All amounts in KES
+              {user?.isDemo || user?.company?.is_demo ? 'Demonstration workspace · sample data' : 'Live workspace'} · All amounts in KES
             </div>
           </div>
           <div className="topbar-actions">
-            {user?.isDemo && <span className="badge brand">DEMO DATA</span>}
+            {(user?.isDemo || user?.company?.is_demo) && <span className="badge brand">DEMO DATA</span>}
             <span className="badge muted hide-sm">{user?.role}</span>
           </div>
         </header>
