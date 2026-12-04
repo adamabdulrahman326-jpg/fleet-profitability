@@ -210,8 +210,7 @@ export function seedDemoData(companyId) {
           unitPrice,
           Math.round(litres * unitPrice),
           odo,
-          pick(['TotalEnergies Nairobi West', 'Shell Mlolongo', 'Rubis Nakuru', 'Vivo Salgaa', 'Petro Mombasa Road', 'Total Malaba']),
-          'diesel'
+          pick(['TotalEnergies Nairobi West', 'Shell Mlolongo', 'Rubis Nakuru', 'Vivo Salgaa', 'Petro Mombasa Road', 'Total Malaba'])
         );
         counts.fuel += 1;
       }
