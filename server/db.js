@@ -1,17 +1,140 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import Database from 'better-sqlite3';
+import initSqlJs from 'sql.js';
 
+const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const DATA_DIR = process.env.FLEETIQ_DATA_DIR || path.join(__dirname, '..', 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 export const DB_PATH = process.env.FLEETIQ_DB || path.join(DATA_DIR, 'fleetiq.db');
 
-export const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+function wasmPath() {
+  const candidates = [
+    path.join(path.dirname(require.resolve('sql.js')), 'sql-wasm.wasm'),
+    path.join(__dirname, '..', 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  throw new Error('Could not locate sql-wasm.wasm from the sql.js package');
+}
+
+const SQL = await initSqlJs({ wasmBinary: fs.readFileSync(wasmPath()) });
+
+const fileBytes = fs.existsSync(DB_PATH) ? fs.readFileSync(DB_PATH) : null;
+const raw = fileBytes && fileBytes.length ? new SQL.Database(fileBytes) : new SQL.Database();
+raw.run('PRAGMA foreign_keys = ON;');
+
+/* ---------------------------- persistence ---------------------------- */
+
+let saveTimer = null;
+let dirty = false;
+
+export function flush() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (!dirty) return;
+  const bytes = Buffer.from(raw.export());
+  const tmp = `${DB_PATH}.tmp`;
+  fs.writeFileSync(tmp, bytes);
+  fs.renameSync(tmp, DB_PATH);
+  dirty = false;
+}
+
+function scheduleSave() {
+  dirty = true;
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    flush();
+  }, 20);
+  if (typeof saveTimer.unref === 'function') saveTimer.unref();
+}
+
+for (const signal of ['SIGINT', 'SIGTERM', 'exit']) {
+  process.on(signal, () => {
+    try {
+      flush();
+    } catch {
+      /* ignore shutdown flush errors */
+    }
+  });
+}
+
+/* ------------------------------ adapter ------------------------------ */
+
+function normalize(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string') return value;
+  return String(value);
+}
+
+function all(sql, params) {
+  const stmt = raw.prepare(sql);
+  try {
+    if (params.length) stmt.bind(params.map(normalize));
+    const rows = [];
+    while (stmt.step()) rows.push(stmt.getAsObject());
+    return rows;
+  } finally {
+    stmt.free();
+  }
+}
+
+function run(sql, params) {
+  raw.run(sql, params.map(normalize));
+  const changes = raw.getRowsModified();
+  const res = raw.exec('SELECT last_insert_rowid() AS id');
+  const lastInsertRowid = res?.[0]?.values?.[0]?.[0] ?? null;
+  scheduleSave();
+  return { changes, lastInsertRowid };
+}
+
+const db = {
+  /** Execute one or more statements, no parameters. */
+  exec(sql) {
+    raw.exec(sql);
+    scheduleSave();
+  },
+  prepare(sql) {
+    return {
+      all: (...params) => all(sql, params),
+      get: (...params) => all(sql, params)[0],
+      run: (...params) => run(sql, params),
+    };
+  },
+  /** Runs fn inside a transaction and returns its result. */
+  transaction(fn) {
+    return (...args) => {
+      raw.run('BEGIN');
+      try {
+        const result = fn(...args);
+        raw.run('COMMIT');
+        scheduleSave();
+        return result;
+      } catch (err) {
+        try {
+          raw.run('ROLLBACK');
+        } catch {
+          /* rollback best effort */
+        }
+        throw err;
+      }
+    };
+  },
+  pragma() {
+    return [];
+  },
+  flush,
+  path: DB_PATH,
+};
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS companies (
@@ -181,5 +304,6 @@ CREATE INDEX IF NOT EXISTS idx_users_company ON users(company_id);
 `;
 
 db.exec(SCHEMA);
+flush();
 
 export default db;
