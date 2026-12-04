@@ -264,11 +264,11 @@ export function seedDemoData(companyId) {
       .all(companyId);
     anomalyTrips.forEach((trip, index) => {
       if (index === 0) {
-        insertFuel.run(companyId, trip.truck_id, trip.id, trip.driver_id, trip.departure_date, 210, 238.5, Math.round(210 * 238.5), null, 'Highway Filling Station (unbranded)', 'diesel');
+        insertFuel.run(companyId, trip.truck_id, trip.id, trip.driver_id, trip.departure_date, 210, 238.5, Math.round(210 * 238.5), null, 'Highway Filling Station (unbranded)');
       } else if (index === 1) {
-        insertFuel.run(companyId, trip.truck_id, trip.id, trip.driver_id, trip.departure_date, 320, 191.2, Math.round(320 * 191.2), null, 'TotalEnergies Machakos', 'diesel');
+        insertFuel.run(companyId, trip.truck_id, trip.id, trip.driver_id, trip.departure_date, 320, 191.2, Math.round(320 * 191.2), null, 'TotalEnergies Machakos');
       } else {
-        insertFuel.run(companyId, trip.truck_id, trip.id, trip.driver_id, trip.departure_date, 155, 224.0, Math.round(155 * 224), null, 'Roadside Vendor', 'diesel');
+        insertFuel.run(companyId, trip.truck_id, trip.id, trip.driver_id, trip.departure_date, 155, 224.0, Math.round(155 * 224), null, 'Roadside Vendor');
       }
       counts.fuel += 1;
     });
