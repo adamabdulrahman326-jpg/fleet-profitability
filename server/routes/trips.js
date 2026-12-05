@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import db from '../db.js';
-import { requireAuth, requireWrite } from '../auth.js';
+import { requireAuth, requireWrite, requireExport } from '../auth.js';
 import { str, numOr, isoDate, fail, required, today, toCsv } from '../lib/http.js';
 import {
   TRIP_STATUSES,
@@ -181,7 +181,10 @@ router.delete('/trips/:id', requireWrite, (req, res) => {
   res.json({ ok: true });
 });
 
-router.get('/trips/:id/export', requireAuth, (req, res) => {
+router.get('/trips/:id/export', requireExport, (req, res) => {
+  // Trip profitability is company financial data; keep it out of any cache.
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
   const trip = getTrip(req.user.companyId, req.params.id);
   if (!trip) return fail(res, 404, 'Trip not found');
   const rows = [
