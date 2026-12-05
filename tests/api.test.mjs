@@ -8,6 +8,8 @@ import path from 'node:path';
 const PORT = 3299 + Math.floor(Math.random() * 200);
 const BASE = `http://127.0.0.1:${PORT}`;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fleetiq-test-'));
+// The server runs with NODE_ENV=production in this suite, so a real-strength secret is required.
+const TEST_SECRET = 'test-only-session-secret-0123456789abcdef';
 
 let server;
 
@@ -56,7 +58,13 @@ async function waitForServer() {
 
 test.before(async () => {
   server = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, PORT: String(PORT), FLEETIQ_DATA_DIR: DATA_DIR, NODE_ENV: 'production' },
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      FLEETIQ_DATA_DIR: DATA_DIR,
+      NODE_ENV: 'production',
+      SESSION_SECRET: TEST_SECRET,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
