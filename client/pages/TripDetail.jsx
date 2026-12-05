@@ -41,9 +41,16 @@ const PAYMENT_METHODS = ['mpesa', 'bank_transfer', 'cash', 'cheque', 'other'];
 const EXPENSE_BLANK = { category: 'tolls', amount: '', note: '', spent_on: today() };
 const PAYMENT_BLANK = { amount: '', received_on: today(), method: 'mpesa', reference: '', note: '' };
 
+import { useAuth } from '../App.jsx';
+
+// Exporting is limited to owner, manager and accountant; viewers never see the control.
+const EXPORT_ROLES = ['owner', 'manager', 'accountant'];
+
 export default function TripDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canExport = EXPORT_ROLES.includes(user?.role);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -191,9 +198,11 @@ export default function TripDetail() {
         actions={
           <>
             <Button onClick={() => navigate('/trips')}>Back to trips</Button>
-            <Button onClick={() => window.open(`/api/trips/${id}/export`, '_blank')}>
-              <Icon name="download" /> Export CSV
-            </Button>
+            {canExport && (
+              <Button onClick={() => window.open(`/api/trips/${id}/export`, '_blank')}>
+                <Icon name="download" /> Export CSV
+              </Button>
+            )}
           </>
         }
       />
