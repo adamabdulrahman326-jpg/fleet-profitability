@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import db from './db.js';
-import { attachUser } from './auth.js';
+import { attachUser, assertSessionSecret } from './auth.js';
 import authRoutes from './routes/auth.js';
 import fleetRoutes from './routes/fleet.js';
 import tripRoutes from './routes/trips.js';
@@ -100,6 +100,10 @@ app.use((err, _req, res, _next) => {
   if (res.headersSent) return;
   res.status(500).json({ error: 'Something went wrong on the server. Please try again.' });
 });
+
+// Fail fast: a production deployment without a strong SESSION_SECRET must not start,
+// because the development fallback is published in this repository.
+assertSessionSecret();
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   app.locals.log(`listening on http://0.0.0.0:${PORT} (db: ${db.path})`);
