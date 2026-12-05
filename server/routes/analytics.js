@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import db from '../db.js';
-import { requireAuth } from '../auth.js';
+import { requireAuth, requireExport } from '../auth.js';
 import { periodRange, previousRange, isoDate, str, toCsv, csvEscape } from '../lib/http.js';
 import {
   listTrips,
@@ -241,7 +241,10 @@ router.get('/reports', requireAuth, (req, res) => {
   });
 });
 
-router.get('/reports/export', requireAuth, (req, res) => {
+router.get('/reports/export', requireExport, (req, res) => {
+  // Company financials must not sit in a browser or intermediary cache.
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
   const { mode, from, to } = resolvePeriod(req);
   const companyId = req.user.companyId;
   const summary = companySummary(companyId, from, to);
