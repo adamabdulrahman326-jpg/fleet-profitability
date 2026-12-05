@@ -4,8 +4,14 @@ import { api } from '../api.js';
 import { Alert, Badge, Button, Card, DataTable, EmptyState, Icon, Loading, PageHead, StatCard, StatusBadge } from '../components/ui.jsx';
 import { money, number, pct, shortDate, today } from '../format.js';
 import PeriodBar, { currentMonth, periodQuery } from '../components/PeriodBar.jsx';
+import { useAuth } from '../App.jsx';
+
+// Exporting is limited to owner, manager and accountant; viewers never see the control.
+const EXPORT_ROLES = ['owner', 'manager', 'accountant'];
 
 export default function Reports() {
+  const { user } = useAuth();
+  const canExport = EXPORT_ROLES.includes(user?.role);
   const [period, setPeriod] = useState('monthly');
   const [month, setMonth] = useState(currentMonth());
   const [data, setData] = useState(null);
@@ -77,9 +83,11 @@ export default function Reports() {
         actions={
           <div className="row" style={{ gap: 8 }}>
             <PeriodBar period={period} setPeriod={setPeriod} month={month} setMonth={setMonth} />
-            <a className="btn" href={`/api/reports/export${query}`} download>
-              <Icon name="download" /> Export CSV
-            </a>
+            {canExport && (
+              <a className="btn" href={`/api/reports/export${query}`} download>
+                <Icon name="download" /> Export CSV
+              </a>
+            )}
           </div>
         }
       />
