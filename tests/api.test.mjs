@@ -267,3 +267,83 @@ test('companies are isolated: one tenant cannot read another tenant data', async
   const unauth = await anon('/trucks');
   assert.equal(unauth.status, 401, 'unauthenticated requests are rejected');
 });
+
+test('export requires an allowed role and is never cached', async () => {
+  const owner = client();
+  const email = `owner-${Date.now()}-x@export.co.ke`;
+  const reg = await owner('/auth/register', {
+    method: 'POST',
+    body: { companyName: 'Export Test Ltd', name: 'Owner One', email, password: 'Password123' },
+  });
+  assert.equal(reg.status, 200);
+
+  const ownerExport = await owner('/reports/export?period=monthly&anchor=2026-02-01');
+  assert.equal(ownerExport.status, 200, 'owner can export company reports');
+  assert.match(String(ownerExport.headers.get('cache-control')), /no-store/, 'report export is not cacheable');
+
+  const viewerEmail = `viewer-${Date.now()}@export.co.ke`;
+  const accountantEmail = `acct-${Date.now()}@export.co.ke`;
+  const mkViewer = await owner('/auth/users', {
+    method: 'POST',
+    body: { name: 'Vera Viewer', email: viewerEmail, password: 'Password123', role: 'viewer' },
+  });
+  assert.equal(mkViewer.status, 201, `viewer created: ${JSON.stringify(mkViewer.data)}`);
+  const mkAccountant = await owner('/auth/users', {
+    method: 'POST',
+    body: { name: 'Acre Accountant', email: accountantEmail, password: 'Password123', role: 'accountant' },
+  });
+  assert.equal(mkAccountant.status, 201, `accountant created: ${JSON.stringify(mkAccountant.data)}`);
+
+  const viewer = client();
+  const viewerLogin = await viewer('/auth/login', {
+    method: 'POST',
+    body: { email: viewerEmail, password: 'Password123' },
+  });
+  assert.equal(viewerLogin.status, 200);
+
+  const viewerReport = await viewer('/reports/export?period=monthly&anchor=2026-02-01');
+  assert.equal(viewerReport.status, 403, 'viewer cannot export company reports');
+  const viewerTrip = await viewer('/trips/1/export');
+  assert.equal(viewerTrip.status, 403, 'viewer cannot export trip records');
+
+  const accountant = client();
+  const acctLogin = await accountant('/auth/login', {
+    method: 'POST',
+    body: { email: accountantEmail, password: 'Password123' },
+  });
+  assert.equal(acctLogin.status, 200);
+  const acctExport = await accountant('/reports/export?period=monthly&anchor=2026-02-01');
+  assert.equal(acctExport.status, 200, 'accountant can export company reports');
+  assert.match(String(acctExport.headers.get('cache-control')), /no-store/);
+
+  const anon = client();
+  assert.equal((await anon('/reports/export')).status, 401, 'unauthenticated export is rejected');
+  assert.equal((await anon('/trips/1/export')).status, 401, 'unauthenticated trip export is rejected');
+});
+
+test('production refuses to start without a strong SESSION_SECRET', async () => {
+  async function bootAndCollect(secret) {
+    const port = PORT + 500;
+    const env = { ...process.env, PORT: String(port), FLEETIQ_DATA_DIR: DATA_DIR, NODE_ENV: 'production' };
+    if (secret === null) delete env.SESSION_SECRET;
+    else env.SESSION_SECRET = secret;
+    const child = spawn(process.execPath, ['server/index.js'], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (d) => {
+      stderr += String(d);
+    });
+    const code = await new Promise((resolve) => child.on('exit', resolve));
+    return { code, stderr };
+  }
+
+  const missing = await bootAndCollect(null);
+  assert.notEqual(missing.code, 0, 'missing secret exits non-zero');
+  assert.match(missing.stderr, /SESSION_SECRET/, 'error names the missing variable');
+
+  const tooShort = await bootAndCollect('short-secret');
+  assert.notEqual(tooShort.code, 0, 'short secret exits non-zero');
+  assert.match(tooShort.stderr, /SESSION_SECRET/);
+});
